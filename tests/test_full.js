@@ -1,6 +1,7 @@
 /* べるがクエスト 通しプレイ自動テスト */
 const { chromium } = require('playwright');
 const path = require('path');
+const H = require('./helpers');
 
 const results = [];
 function ok(name){ results.push(['PASS',name]); console.log('PASS', name); }
@@ -15,7 +16,7 @@ async function expect(cond, name, detail){ cond ? ok(name) : ng(name, detail); }
   page.on('pageerror', e=>errors.push('pageerror: '+e.message));
   page.on('console', m=>{ if(m.type()==='error' && !/gstatic|firebase|net::|Failed to load resource/i.test(m.text())) errors.push('console: '+m.text()); });
 
-  const url = 'file://' + path.resolve(__dirname,'index.html');
+  const url = 'file://' + path.resolve(__dirname,'..','index.html');
   await page.goto(url);
   await page.waitForTimeout(2500); // boot
 
@@ -91,10 +92,20 @@ async function expect(cond, name, detail){ cond ? ok(name) : ng(name, detail); }
   await page.waitForSelector('#get-btn.show',{timeout:15000});
   await page.click('#get-btn');
   await page.waitForTimeout(1500);
+  // "やったね" -> challenge menu (4つ目が残っている)
+  await H.tapUntil(page,'#chal-wrap',6,500);
+  await page.waitForSelector('#chal-wrap.show',{timeout:8000});
+  await expect(await page.evaluate(()=>window.__DBG.state.areas.forest.chal.photo && !window.__DBG.state.bossUnlocked), 'photo cleared, boss NOT yet unlocked (field mission remains)');
+
+  // ---- field mission (色さがし・デモ写真) ----
+  await H.doFieldColorDemo(page);
+  await expect(await page.evaluate(()=>window.__DBG.state.areas.forest.chal.field && window.__DBG.state.memories.forest), 'field mission cleared + memory 1 gained');
   // boss unlock dialogue
   for(let i=0;i<6;i++){ await page.click('#dlg-tap',{force:true}).catch(()=>{}); await page.waitForTimeout(600); }
   await page.waitForTimeout(2500);
-  await expect(await page.evaluate(()=>window.__DBG.state.bossUnlocked), 'boss unlocked after 3 challenges');
+  await expect(await page.evaluate(()=>window.__DBG.state.bossUnlocked), 'boss unlocked after 4 challenges');
+  await expect(await page.evaluate(()=>!!window.__DBG.state.enc.pending), 'hidden spirit encounter queued after area clear');
+  await page.evaluate(()=>{ window.__DBG.state.enc.pending=null; document.querySelector('#enc-pop').classList.remove('show'); }); // 以降のマップ操作を邪魔しないよう解除
   await expect(await page.evaluate(()=>document.querySelector('#pin-boss').classList.contains('show')), 'boss pin visible');
 
   // ---- spots on map ----
@@ -184,6 +195,7 @@ async function expect(cond, name, detail){ cond ? ok(name) : ng(name, detail); }
   await page.waitForTimeout(800);
   await page.click('#btl-go');
   await page.waitForTimeout(4500);
+  await expect(await page.evaluate(()=>document.querySelector('#cmd-light').style.display!=='none'), 'light-word command visible with 1 memory');
   await page.evaluate(()=>window.__DBG.setBoss(1));
   await page.click('#cmd-atk');
   await page.waitForTimeout(2500);
@@ -206,6 +218,7 @@ async function expect(cond, name, detail){ cond ? ok(name) : ng(name, detail); }
   await page.click('#title-continue');
   await page.waitForTimeout(2500);
   await expect(await page.evaluate(()=>window.__DBG.state.name==='テスト' && window.__DBG.state.spirits.length>=2 && window.__DBG.state.spots.yu===true), 'continue restores state incl. spots');
+  await expect(await page.evaluate(()=>window.__DBG.state.memories.forest===true && window.__DBG.state.areas.forest.chal.field===true), 'continue restores memories + field flag');
   await expect(await page.evaluate(()=>document.querySelector('#tree-glow').classList.contains('on')), 'tree glow restored after boss defeat');
 
   // ---- reset flow ----

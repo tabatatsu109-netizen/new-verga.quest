@@ -11,7 +11,7 @@ const expect=(c,n,d)=>c?ok(n):ng(n,d);
   const page = await (await browser.newContext({viewport:{width:900,height:500}})).newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('file://'+path.resolve(__dirname,'index.html'));
+  await page.goto('file://'+path.resolve(__dirname,'..','index.html'));
   await page.waitForTimeout(2500);
   for(let i=0;i<5;i++){
     await page.click('#title-tap').catch(()=>{});

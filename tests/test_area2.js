@@ -1,6 +1,7 @@
 /* えん堤エリア: ガイド精霊ピチャン + 全クリアで仲間化 + 報酬上限テスト */
 const { chromium } = require('playwright');
 const path = require('path');
+const H = require('./helpers');
 const results=[];
 const ok=n=>{results.push(['PASS',n]);console.log('PASS',n);};
 const ng=(n,d)=>{results.push(['FAIL',n]);console.log('FAIL',n,d||'');};
@@ -11,7 +12,7 @@ const expect=(c,n,d)=>c?ok(n):ng(n,d);
   const page = await (await browser.newContext({viewport:{width:900,height:500}})).newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('file://'+path.resolve(__dirname,'index.html'));
+  await page.goto('file://'+path.resolve(__dirname,'..','index.html'));
   await page.waitForTimeout(2500);
   for(let i=0;i<5;i++){
     await page.click('#title-tap').catch(()=>{});
@@ -66,6 +67,20 @@ const expect=(c,n,d)=>c?ok(n):ng(n,d);
   await page.waitForSelector('#chal-wrap.show',{timeout:8000});
   ok('endei riddle cleared');
 
+  // ---- field mission (音をきく・高速モード) ----
+  await page.evaluate(()=>window.__DBG.fieldFast(true));
+  await H.openFieldMission(page);
+  expect(await page.evaluate(()=>window.__DBG.fm.cfg.type==='sound'), 'endei field mission is sound type');
+  await page.click('#fm-listen');
+  await page.waitForSelector('#fm-chips .fm-chip',{timeout:8000});
+  await page.click('#fm-chips .fm-chip:nth-child(1)');
+  await page.click('#fm-chips .fm-chip:nth-child(3)');
+  await page.click('#fm-sound-done');
+  await H.finishFieldAfterSuccess(page);
+  await H.tapUntil(page,'#chal-wrap',6,500);
+  await page.waitForSelector('#chal-wrap.show',{timeout:8000});
+  expect(await page.evaluate(()=>window.__DBG.state.areas.endei.chal.field && window.__DBG.state.memories.endei), 'endei field cleared + memory 2');
+
   // ---- photo (last challenge -> pichan joins) ----
   await page.click('.chal-card[data-chal="photo"]');
   await page.waitForTimeout(800);
@@ -93,6 +108,7 @@ const expect=(c,n,d)=>c?ok(n):ng(n,d);
   expect(await page.evaluate(()=>document.querySelector('#scr-map').classList.contains('active')),'returned to map');
   expect(await page.evaluate(()=>document.querySelector('#pin-endei').classList.contains('cleared')),'endei pin cleared');
   expect(await page.evaluate(()=>window.__DBG.state.kakera.ha===true),'ha kakera granted');
+  await page.evaluate(()=>{ window.__DBG.state.enc.pending=null; document.querySelector('#enc-pop').classList.remove('show'); });
 
   // ---- reward caps: mizukumi 4 visits ----
   for(let v=0;v<4;v++){
@@ -104,8 +120,8 @@ const expect=(c,n,d)=>c?ok(n):ng(n,d);
     await page.evaluate(()=>window.closeModal());
   }
   const st=await page.evaluate(()=>({m:window.__DBG.state.spots.mizukumi,d:window.__DBG.state.drops}));
-  // riddle gave +1; mizukumi: 2+1+1+0 = 4 -> total 5
-  expect(st.m===4 && st.d===5, 'mizukumi rewards capped at 3 visits', JSON.stringify(st));
+  // riddle +1, field +1; mizukumi: 2+1+1+0 = 4 -> total 6
+  expect(st.m===4 && st.d===6, 'mizukumi rewards capped at 3 visits', JSON.stringify(st));
 
   // ---- pond cap: 3 successful plays, only 2 rewarded ----
   for(let p=0;p<3;p++){
@@ -117,7 +133,7 @@ const expect=(c,n,d)=>c?ok(n):ng(n,d);
     await page.waitForTimeout(200);
   }
   const st2=await page.evaluate(()=>({p:window.__DBG.state.spots.pond,d:window.__DBG.state.drops}));
-  expect(st2.p===2 && st2.d===7, 'pond rewards capped at 2', JSON.stringify(st2));
+  expect(st2.p===2 && st2.d===8, 'pond rewards capped at 2', JSON.stringify(st2));
 
   // ---- bonus summon from tree (uses drops) ----
   await page.evaluate(()=>window.startBonusSummon ? window.startBonusSummon('mizu') : null);
